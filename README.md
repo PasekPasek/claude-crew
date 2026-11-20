@@ -44,13 +44,42 @@ Then open `claude` in the project root once and accept the trust prompt. Agents 
 under `.agents/worktrees/`, and they inherit that trust; an untrusted repo stops every agent at the
 dialog.
 
+### Keep crew out of the repo (project home)
+
+For a repo that must not get any crew files (a client repo), map it to a **project home**
+elsewhere, for example in your own notes repo. Create `~/.config/crew/projects.json`:
+
+```json
+{
+  "/home/you/projects/client-repo": {
+    "home": "~/projects/client-kb/crew",
+    "worktrees": "~/projects/client-repo-wt"
+  }
+}
+```
+
+`worktrees` is optional (default: `<repo>-wt` next to the repo); a plain string is the home alone.
+Then `crew init` in the repo writes nothing to it. Instead it creates:
+
+| Where | What |
+|---|---|
+| `<home>/vision.md`, `styleguide.md` | the stubs; `CODING_STANDARDS.md` goes here too |
+| `<home>/settings.json` | the coordinator's board hook |
+| `<home>/state/` | tickets, reports, journal; listed in `<home>/.gitignore`, never committed |
+| `<worktrees>/` | the agents' worktrees |
+
+Start the coordinator with `crew claude` from the repo: it passes the home's settings and gives the
+session access to the home and the worktrees folder. Open `claude` once in the worktrees folder to
+accept the trust prompt. In the repo itself crew leaves only its `crew/<id>` branches and the
+worktree records git keeps under `.git/`. `crew where` prints every path for the current repo.
+
 ## Files you fill in
 
 | File | Where | What to write | Size |
 |---|---|---|---|
-| `vision.md` | project root | What the product is, who it is for, where it is going, a short map of the main modules. Every worker reads it first. | 10–30 lines |
-| `styleguide.md` | project root | Code rules the agents must follow: language, naming, tests, commit style, what never to do. Every worker reads it first. | 10–30 lines |
-| `CODING_STANDARDS.md` | project root | Optional. Rules only the reviewer enforces. | short |
+| `vision.md` | project root (or project home) | What the product is, who it is for, where it is going, a short map of the main modules. Every worker reads it first. | 10–30 lines |
+| `styleguide.md` | project root (or project home) | Code rules the agents must follow: language, naming, tests, commit style, what never to do. Every worker reads it first. | 10–30 lines |
+| `CODING_STANDARDS.md` | project root (or project home) | Optional. Rules only the reviewer enforces. | short |
 | `crew.json` | this repo | `max_parallel`, `max_repairs`, `permission_mode`, write globs per role. Optional: the defaults work. | — |
 | `agents/crew-<role>.md` | this repo | A role: model, effort and tools in frontmatter, principles in the body. Add a file to add a role. Optional. | ≤ 40 lines |
 

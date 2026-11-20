@@ -3,7 +3,9 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
+export CREW_PROJECTS=/nonexistent/projects.json   # repo mode unless a test maps a home
 crew=$here/../bin/crew
+CREW_HOME_UNDER_TEST=$(cd "$here/.." && pwd)
 export CREW_HERDR=$here/fake-herdr FAKE_HERDR_LOG; FAKE_HERDR_LOG=$(mktemp)
 repo=$(new_repo); cd "$repo"
 ticket() { mkdir -p ".agents/tasks/$1"; printf '# %s\n\n**What to build:** x\n\n**Blocked by:** None\n' "$1" > ".agents/tasks/$1/ticket.md"; }
@@ -125,5 +127,45 @@ check "retry: failed start not running" test ! -f .agents/tasks/T05-retry/status
 "$crew" spawn T05-retry --role scout >/dev/null 2>&1
 check "retry: stale pane closed" grep -q "pane close w1:p9" "$FAKE_HERDR_LOG"
 check "retry: second start runs" grep -qx running .agents/tasks/T05-retry/status
+
+# --- project home outside the repo ---
+repo2=$(new_repo); cd "$repo2"
+echo 'keep' > .gitignore; git add .gitignore; git -c user.email=t@t -c user.name=t commit -qm gi
+cfgdir=$(mktemp -d); home2=$(mktemp -d)/kb/crew; wt2=$(mktemp -d)/repo2-wt
+export CREW_PROJECTS=$cfgdir/projects.json
+jq -n --arg r "$repo2" --arg h "$home2" --arg w "$wt2" '{($r): {home: $h, worktrees: $w}}' > "$CREW_PROJECTS"
+out=$("$crew" where mode 2>&1); check "home: mode" test "$out" = home
+out=$("$crew" where state 2>&1); check "home: state in home" test "$out" = "$home2/state"
+out=$("$crew" init 2>&1); check "home: init says nothing written" contains "$out" "nothing written to the repo"
+check "home: repo untouched" test -z "$(git status --porcelain --ignored)"
+check "home: vision in home" test -f "$home2/vision.md"
+check "home: state ignored" grep -qx 'state/' "$home2/.gitignore"
+check "home: board hook in home settings" grep -q board.sh "$home2/settings.json"
+check "home: worktrees folder" test -d "$wt2"
+"$crew" init >/dev/null 2>&1
+check "home: idempotent gitignore" test "$(grep -c 'state/' "$home2/.gitignore")" -eq 1
+mkdir -p "$home2/state/tasks/T01-a"; printf '# T01-a\n' > "$home2/state/tasks/T01-a/ticket.md"
+: > "$FAKE_HERDR_LOG"
+out=$("$crew" spawn T01-a --role worker 2>&1); check "home: spawn" contains "$out" "started T01-a"
+check "home: worktree outside repo" test -d "$wt2/T01-a"
+check "home: still nothing in repo" test -z "$(git status --porcelain --ignored)"
+log=$(cat "$FAKE_HERDR_LOG")
+check "home: agent can read home" contains "$log" "--add-dir $home2"
+check "home: state passed to hooks" contains "$log" "--env CREW_STATE=$home2/state"
+check "home: prompt names home vision" contains "$log" "$home2/vision.md"
+check "home: journal in home" grep -q "T01-a spawn" "$home2/state/journal.log"
+out=$(cd "$wt2/T01-a" && "$crew" where root 2>&1); check "home: root from inside a worktree" test "$out" = "$repo2"
+out=$(cd "$wt2/T01-a" && "$crew" jobs 2>&1); check "home: jobs from a worktree" contains "$out" "T01-a"
+out=$(CREW_CLAUDE=echo "$crew" claude --model x 2>&1)
+check "home: coordinator gets home settings" contains "$out" "--settings $home2/settings.json"
+check "home: coordinator passes args" contains "$out" "--model x"
+out=$(CREW_HERDR=$here/fake-herdr "$CREW_HOME_UNDER_TEST/hooks/board.sh" <<<'{}' 2>&1)
+check "home: board names home tasks" contains "$out" "$home2/state/tasks"
+"$crew" stop T01-a >/dev/null 2>&1
+echo '{"'"$repo2"'": {"worktrees": "/x"}}' > "$CREW_PROJECTS"
+out=$("$crew" where 2>&1); check "home: entry without home explained" contains "$out" 'without a "home"'
+echo '{"'"$repo2"'": "'"$home2"'"}' > "$CREW_PROJECTS"
+out=$("$crew" where worktrees 2>&1); check "home: string entry, default worktrees" test "$out" = "$(dirname "$repo2")/$(basename "$repo2")-wt"
+export CREW_PROJECTS=/nonexistent/projects.json
 
 finish

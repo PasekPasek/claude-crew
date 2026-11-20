@@ -17,7 +17,7 @@ Tickets that one agent can finish in one fresh context are the whole trick: shor
    - Acceptance criteria are checks a reviewer can run: a command and its expected result, a number with a bound, a file that must exist. Avoid "works well" or "looks good".
    - Pick a model per ticket and say why: haiku for glue and docs, sonnet for most code, opus for the hard core. Reviewers too (see crew-run).
 4. Show the human a numbered list: id, title, role (worker unless there is a reason: tester for a slice whose risk is in edge cases, docs for a documentation-only ticket at the end), blocked by, what it delivers. Ask whether the granularity and the edges are right. Iterate until they approve.
-5. Only after approval, write `.agents/tasks/<id>/ticket.md` for each ticket from the template below and `queued` into `.agents/tasks/<id>/status`.
+5. Only after approval, write `<state>/tasks/<id>/ticket.md` for each ticket from the template below and `queued` into `<state>/tasks/<id>/status` (`crew where state` prints `<state>`).
 
 You are done when the human has approved the list and every ticket file exists. Then load `crew-run`.
 

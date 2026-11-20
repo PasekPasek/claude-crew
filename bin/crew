@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # crew — start, steer, watch and stop Claude Code agents in Herdr panes.
-# Files under .agents/ are the only channel between agents. See docs/specs/.
+# Files under the state folder (crew where) are the only channel between agents. See docs/specs/.
 set -euo pipefail
 CREW_HOME=${CREW_HOME:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}
 export CREW_HOME
@@ -8,18 +8,26 @@ HERDR=${CREW_HERDR:-herdr}
 . "$CREW_HOME/hooks/lib.sh"
 
 die() { echo "crew: $1" >&2; echo "next: $2" >&2; exit 1; }
-root() { git rev-parse --show-toplevel 2>/dev/null || die "not inside a git repository" "cd into your project"; }
+# paths — set CREW_ROOT, CREW_PROJECT, CREW_STATE, CREW_WT, CREW_MODE (see crew_paths in hooks/lib.sh).
+paths() {
+  local rc=0; crew_paths || rc=$?
+  (( rc == 0 )) && return 0
+  (( rc == 2 )) && die "$CREW_PROJECTS maps this repo without a \"home\"" "fix the entry for $CREW_ROOT"
+  die "not inside a git repository" "cd into your project"
+}
 cfg() { jq -r "$1" "$CREW_HOME/crew.json"; }
 agent_model() { sed -n 's/^model:[[:space:]]*//p' "$CREW_HOME/agents/crew-$1.md" | head -n1; }
 pane_alive() { [[ -n ${1:-} ]] && "$HERDR" pane get "$1" >/dev/null 2>&1; }
 # pane_status <pane> — Herdr's agent_status for the pane (working, idle, blocked, ...), or empty.
 pane_status() { [[ -n ${1:-} ]] && "$HERDR" pane get "$1" 2>/dev/null | jq -r '.result.pane.agent_status // empty' 2>/dev/null || true; }
-task_dir() { echo "$CREW_ROOT/.agents/tasks/$1"; }
+task_dir() { echo "$CREW_STATE/tasks/$1"; }
 
 cmd_help() {
   cat <<'EOF'
-crew init                                   prepare this repo (gitignore, vision/styleguide stubs, board hook)
-crew spawn <id> --role R [--model M] [--branch B]   start an agent on .agents/tasks/<id>/ticket.md
+crew init                                   prepare this repo, or its project home when one is mapped
+crew where [root|project|state|worktrees|mode]   where crew keeps this repo's files
+crew claude [args]                          start the coordinator (adds the project home's settings)
+crew spawn <id> --role R [--model M] [--branch B]   start an agent on <state>/tasks/<id>/ticket.md
                                             roles: scout researcher judge advisor worker tester reviewer docs
                                             --branch: what a reader reviews, or where a writer's crew/<id> starts
 crew steer <id> "text"                      correct a running agent (read after its next tool call)
@@ -27,27 +35,69 @@ crew jobs                                   table of tasks; marks dead panes fai
 crew watch                                  print a line on every status change, and when an agent
                                             waits on a prompt (blocked) or resumes (unblocked); run under Monitor
 crew peek <id> [lines]                      show the last lines of the agent's pane (what is it asking?)
-crew journal [lines]                        show the end of .agents/journal.log (default 40 lines)
+crew journal [lines]                        show the end of <state>/journal.log (default 40 lines)
 crew stop <id>                              close the agent's pane; keep files and branch
 crew log <id> <event> [detail]              append to the journal (e.g. merge)
 EOF
 }
 
 cmd_init() {
-  CREW_ROOT=$(root); cd "$CREW_ROOT"
+  paths; cd "$CREW_ROOT"
+  if [[ $CREW_MODE == home ]]; then init_home; else init_repo; fi
+  warn_ask_rules
+}
+
+init_repo() {
   grep -qxF '.agents/' .gitignore 2>/dev/null || echo '.agents/' >> .gitignore
+  stubs
+  mkdir -p .claude "$CREW_STATE/tasks"
+  add_board_hook .claude/settings.local.json
+  echo "crew ready in $CREW_ROOT"
+  echo "next: open claude in this folder once and accept the trust prompt (agents' worktrees inherit it); then shape vision.md and styleguide.md with the agent (10-30 lines each)"
+}
+
+# The repo is not touched: everything crew needs lives in the project home and the worktrees folder.
+init_home() {
+  mkdir -p "$CREW_STATE/tasks" "$CREW_WT"
+  grep -qxF 'state/' "$CREW_PROJECT/.gitignore" 2>/dev/null || echo 'state/' >> "$CREW_PROJECT/.gitignore"
+  (cd "$CREW_PROJECT" && stubs)
+  add_board_hook "$CREW_PROJECT/settings.json"
+  echo "crew ready for $CREW_ROOT; its home is $CREW_PROJECT, worktrees go to $CREW_WT (nothing written to the repo)"
+  echo "next: open claude once in $CREW_WT and accept the trust prompt (agents' worktrees inherit it); start the coordinator with 'crew claude' from the repo; shape vision.md and styleguide.md in $CREW_PROJECT (10-30 lines each)"
+}
+
+stubs() {
   [[ -f vision.md ]] || printf '# Vision\n\nWhat this product is, who it is for, where it is going.\n\n## Main modules\n' > vision.md
   [[ -f styleguide.md ]] || printf '# Styleguide\n\nRules for code here: language, naming, tests, commits, what never to do.\n' > styleguide.md
-  mkdir -p .claude .agents/tasks
-  local s=.claude/settings.local.json hook="$CREW_HOME/hooks/board.sh"
+}
+
+# add_board_hook <settings file> — the coordinator's SessionStart hook, added once.
+add_board_hook() {
+  local s=$1 hook="$CREW_HOME/hooks/board.sh"
   [[ -f $s ]] || echo '{}' > "$s"
   jq --arg c "$hook" '
     if any(.hooks.SessionStart[]?.hooks[]?; .command == $c) then .
     else .hooks.SessionStart += [{hooks: [{type: "command", command: $c}]}] end' "$s" > "$s.tmp"
   mv "$s.tmp" "$s"
-  warn_ask_rules
-  echo "crew ready in $CREW_ROOT"
-  echo "next: open claude in this folder once and accept the trust prompt (agents' worktrees inherit it); then shape vision.md and styleguide.md with the agent (10-30 lines each)"
+}
+
+cmd_where() {
+  paths
+  case ${1:-} in
+    root) echo "$CREW_ROOT" ;; project) echo "$CREW_PROJECT" ;; state) echo "$CREW_STATE" ;;
+    worktrees) echo "$CREW_WT" ;; mode) echo "$CREW_MODE" ;;
+    "") printf 'mode       %s\nrepo       %s\nproject    %s  (vision.md, styleguide.md, CODING_STANDARDS.md)\ntasks      %s/tasks/<id>/ticket.md\njournal    %s/journal.log\nworktrees  %s/<id>\n' \
+          "$CREW_MODE" "$CREW_ROOT" "$CREW_PROJECT" "$CREW_STATE" "$CREW_STATE" "$CREW_WT" ;;
+    *) die "unknown key $1" "crew where (root, project, state, worktrees or mode)" ;;
+  esac
+}
+
+# The coordinator. In home mode its settings (board hook) and its files live outside the repo.
+cmd_claude() {
+  paths; cd "$CREW_ROOT"
+  local args=()
+  [[ $CREW_MODE == home ]] && args=(--settings "$CREW_PROJECT/settings.json" --add-dir "$CREW_PROJECT" --add-dir "$CREW_WT")
+  exec "${CREW_CLAUDE:-claude}" "${args[@]}" "$@"
 }
 
 # Claude Code applies deny > ask > allow across all settings files, so a user-level "ask" rule
@@ -76,13 +126,13 @@ cmd_spawn() {
   done
   [[ -n $role ]] || die "missing --role" "add --role worker (or scout, reviewer, ...)"
   [[ -f $CREW_HOME/agents/crew-$role.md ]] || die "no agent crew-$role" "add $CREW_HOME/agents/crew-$role.md"
-  CREW_ROOT=$(root); export CREW_ROOT
+  paths
   local dir; dir=$(task_dir "$id")
   [[ -f $dir/ticket.md ]] || die "no ticket at $dir/ticket.md" "write the ticket first (crew-plan)"
   local st; st=$(cat "$dir/status" 2>/dev/null || echo queued)
   [[ $st == running || $st == done ]] && die "$id is already $st" "crew jobs"
   local running max
-  running=$( (grep -lx running "$CREW_ROOT"/.agents/tasks/*/status 2>/dev/null || true) | wc -l)
+  running=$( (grep -lx running "$CREW_STATE"/tasks/*/status 2>/dev/null || true) | wc -l)
   max=$(cfg .max_parallel)
   (( running < max )) || die "limit of $max running agents reached" "wait for a running task (crew jobs)"
 
@@ -92,7 +142,7 @@ cmd_spawn() {
   # A pane left by a failed start (e.g. a dialog) is closed, so a retry does not stack panes.
   [[ -f $dir/pane ]] && { "$HERDR" pane close "$(cat "$dir/pane")" >/dev/null 2>&1 || true; }
 
-  local wt=$CREW_ROOT/.agents/worktrees/$id base=""
+  local wt=$CREW_WT/$id base=""
   if crew_writes "$role"; then
     # A writing role always commits on its own branch crew/<id>. --branch names where that branch
     # starts: a tester starts from the worker's branch, which the worker's worktree still holds.
@@ -113,20 +163,22 @@ cmd_spawn() {
   fi
 
   local anchor=(--current --direction right) last out pane
-  last=$(cat "$CREW_ROOT/.agents/last-pane" 2>/dev/null || true)
+  last=$(cat "$CREW_STATE/last-pane" 2>/dev/null || true)
   pane_alive "$last" && anchor=("$last" --direction down)
   out=$("$HERDR" pane split "${anchor[@]}" --cwd "$wt" --no-focus \
         --env "CREW_ROOT=$CREW_ROOT" --env "CREW_TASK_DIR=$dir" --env "CREW_ROLE=$role" \
-        --env "CREW_WORKTREE=$wt" --env "CREW_HOME=$CREW_HOME") \
+        --env "CREW_WORKTREE=$wt" --env "CREW_HOME=$CREW_HOME" --env "CREW_STATE=$CREW_STATE") \
     || die "herdr could not open a pane" "run crew from a pane inside Herdr"
   pane=$(jq -r '.result.pane.pane_id' <<<"$out")
   echo "$pane" > "$dir/pane"
-  echo "$pane" > "$CREW_ROOT/.agents/last-pane"
+  echo "$pane" > "$CREW_STATE/last-pane"
 
   local name args
   name=$(tr 'A-Z' 'a-z' <<<"$id" | tr -c 'a-z0-9_\n-' '-' | cut -c1-32)
   args=(--agent "crew-$role" --permission-mode "$(cfg .permission_mode)" --settings "$CREW_HOME/hooks/worker.json")
   [[ -n $model ]] && args+=(--model "$model")
+  # Outside the repo the project home is outside the worktree too: let the agent read it.
+  [[ $CREW_MODE == home ]] && args+=(--add-dir "$CREW_PROJECT")
   "$HERDR" agent start "$name" --kind claude --pane "$pane" --timeout 60000 -- "${args[@]}" >/dev/null \
     || die "the agent did not start in pane $pane" "look at pane $pane (e.g. accept the folder-trust dialog), then crew spawn $id --role $role again"
 
@@ -135,10 +187,10 @@ cmd_spawn() {
   date -Iseconds > "$dir/started"; echo running > "$dir/status"
   crew_journal "$id" spawn "role=$role model=$(cat "$dir/model") pane=$pane branch=${branch:--}"
 
-  local first="You are on crew task $id. Ticket: $dir/ticket.md. Read $CREW_ROOT/vision.md and $CREW_ROOT/styleguide.md first."
+  local first="You are on crew task $id. Ticket: $dir/ticket.md. Read $CREW_PROJECT/vision.md and $CREW_PROJECT/styleguide.md first."
   [[ -n $branch ]] && first+=" Branch: $branch."
   [[ -n $base ]] && first+=" It starts from $base."
-  [[ $role == reviewer && -f $CREW_ROOT/CODING_STANDARDS.md ]] && first+=" Coding standards: $CREW_ROOT/CODING_STANDARDS.md."
+  [[ $role == reviewer && -f $CREW_PROJECT/CODING_STANDARDS.md ]] && first+=" Coding standards: $CREW_PROJECT/CODING_STANDARDS.md."
   first+=" When you finish, write your report to $dir/result.md."
   "$HERDR" agent prompt "$name" "$first" >/dev/null
 
@@ -149,7 +201,7 @@ cmd_spawn() {
 cmd_steer() {
   local id=${1:-} text=${2:-}
   [[ -n $id && -n $text ]] || die "usage: crew steer <id> \"text\"" "crew steer T01-slug \"stay on the failing test\""
-  CREW_ROOT=$(root); export CREW_ROOT
+  paths
   local dir; dir=$(task_dir "$id")
   [[ $(cat "$dir/status" 2>/dev/null) == running ]] || die "$id is not running" "crew jobs"
   printf '%s\n' "$text" >> "$dir/steer.md"
@@ -159,11 +211,11 @@ cmd_steer() {
 }
 
 cmd_jobs() {
-  CREW_ROOT=$(root); export CREW_ROOT
+  paths
   local fmt='%-30s %-9s %-7s %-8s %4s  %s\n' now any=0 blocked=0 dir id st min end
   now=$(date +%s)
   printf "$fmt" TASK ROLE MODEL STATUS MIN RESULT
-  for dir in "$CREW_ROOT"/.agents/tasks/*/; do
+  for dir in "$CREW_STATE"/tasks/*/; do
     [[ -f $dir/ticket.md ]] || continue
     any=1; id=$(basename "$dir"); st=$(cat "$dir/status" 2>/dev/null || echo queued)
     if [[ $st == running ]] && ! pane_alive "$(cat "$dir/pane" 2>/dev/null)"; then
@@ -183,16 +235,16 @@ cmd_jobs() {
   done
   if (( ! any )); then echo "next: no tasks yet; plan them with crew-plan"
   elif (( blocked )); then echo "next: an agent waits on a prompt; crew peek <id> shows it, then tell the human"
-  elif grep -qx done "$CREW_ROOT"/.agents/tasks/*/status 2>/dev/null; then echo "next: review or merge done tasks; crew stop <id> closes their panes"
+  elif grep -qx done "$CREW_STATE"/tasks/*/status 2>/dev/null; then echo "next: review or merge done tasks; crew stop <id> closes their panes"
   else echo "next: wait for running tasks (crew watch)"; fi
 }
 
 cmd_watch() {
-  CREW_ROOT=$(root)
+  paths
   declare -A seen=() waiting=()
   local f d id st ps
   while :; do
-    for f in "$CREW_ROOT"/.agents/tasks/*/status; do
+    for f in "$CREW_STATE"/tasks/*/status; do
       [[ -f $f ]] || continue
       d=$(dirname "$f"); id=$(basename "$d"); st=$(cat "$f")
       if [[ ${seen[$id]+x} && ${seen[$id]} != "$st" ]]; then
@@ -214,19 +266,19 @@ cmd_watch() {
 cmd_peek() {
   local id=${1:-} lines=${2:-25}
   [[ -n $id ]] || die "missing task id" "crew peek T01-slug"
-  CREW_ROOT=$(root)
+  paths
   local pane; pane=$(cat "$(task_dir "$id")/pane" 2>/dev/null) || die "$id has no pane" "crew jobs"
   "$HERDR" pane read "$pane" --lines "$lines" 2>/dev/null | grep -v '^[[:space:]]*$' || die "cannot read pane $pane" "crew jobs"
 }
 
 cmd_journal() {
-  CREW_ROOT=$(root)
-  tail -n "${1:-40}" "$CREW_ROOT/.agents/journal.log" 2>/dev/null || die "no journal yet" "crew spawn a task first"
+  paths
+  tail -n "${1:-40}" "$CREW_STATE/journal.log" 2>/dev/null || die "no journal yet" "crew spawn a task first"
 }
 
 cmd_stop() {
   local id=${1:-}; [[ -n $id ]] || die "missing task id" "crew stop T01-slug"
-  CREW_ROOT=$(root); export CREW_ROOT
+  paths
   local dir role; dir=$(task_dir "$id")
   [[ -d $dir ]] || die "no task $id" "crew jobs"
   "$HERDR" pane close "$(cat "$dir/pane" 2>/dev/null)" >/dev/null 2>&1 || true
@@ -235,7 +287,7 @@ cmd_stop() {
   fi
   role=$(cat "$dir/role" 2>/dev/null || true)
   if [[ -n $role ]] && ! crew_writes "$role"; then
-    git -C "$CREW_ROOT" worktree remove --force "$CREW_ROOT/.agents/worktrees/$id" 2>/dev/null || true
+    git -C "$CREW_ROOT" worktree remove --force "$CREW_WT/$id" 2>/dev/null || true
   fi
   crew_journal "$id" stop "pane closed"
   echo "stopped $id"
@@ -244,7 +296,7 @@ cmd_stop() {
 
 cmd_log() {
   (( $# >= 2 )) || die "usage: crew log <id> <event> [detail]" "crew log T01-slug merge abc1234"
-  CREW_ROOT=$(root); export CREW_ROOT
+  paths
   crew_journal "$@"
   echo "logged $1 $2"
   echo "next: crew jobs"
@@ -254,6 +306,8 @@ main() {
   local cmd=${1:-help}; shift || true
   case $cmd in
     init) cmd_init "$@" ;;
+    where) cmd_where "$@" ;;
+    claude) cmd_claude "$@" ;;
     spawn) cmd_spawn "$@" ;;
     steer) cmd_steer "$@" ;;
     jobs) cmd_jobs "$@" ;;

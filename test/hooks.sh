@@ -3,6 +3,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
+export CREW_PROJECTS=/nonexistent/projects.json   # repo mode unless a test maps a home
 export CREW_HOME; CREW_HOME=$(cd "$here/.." && pwd)
 
 setup() { # role -> sets CREW_* for a fresh task
