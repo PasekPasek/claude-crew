@@ -179,8 +179,11 @@ cmd_spawn() {
   [[ -n $model ]] && args+=(--model "$model")
   # Outside the repo the project home is outside the worktree too: let the agent read it.
   [[ $CREW_MODE == home ]] && args+=(--add-dir "$CREW_PROJECT")
-  "$HERDR" agent start "$name" --kind claude --pane "$pane" --timeout 60000 -- "${args[@]}" >/dev/null \
-    || die "the agent did not start in pane $pane" "look at pane $pane (e.g. accept the folder-trust dialog), then crew spawn $id --role $role again"
+  # Claude can look blocked for a moment while it starts; give it time to settle before giving up.
+  if ! "$HERDR" agent start "$name" --kind claude --pane "$pane" --timeout 60000 -- "${args[@]}" >/dev/null 2>&1; then
+    "$HERDR" agent wait "$name" --until idle --timeout 60000 >/dev/null 2>&1 \
+      || die "the agent did not start in pane $pane" "look at pane $pane (e.g. accept the folder-trust dialog), then crew spawn $id --role $role again"
+  fi
 
   echo "$role" > "$dir/role"; echo "${model:-$(agent_model "$role")}" > "$dir/model"
   echo "$branch" > "$dir/branch"
@@ -192,7 +195,12 @@ cmd_spawn() {
   [[ -n $base ]] && first+=" It starts from $base."
   [[ $role == reviewer && -f $CREW_PROJECT/CODING_STANDARDS.md ]] && first+=" Coding standards: $CREW_PROJECT/CODING_STANDARDS.md."
   first+=" When you finish, write your report to $dir/result.md."
-  "$HERDR" agent prompt "$name" "$first" >/dev/null
+  # Check that the prompt was submitted: a fresh Claude can drop the Enter and leave the text in its input.
+  if ! "$HERDR" agent prompt "$name" "$first" --wait --until working --until blocked --timeout 20000 >/dev/null 2>&1; then
+    "$HERDR" agent send-keys "$name" enter >/dev/null 2>&1 || true
+    "$HERDR" agent wait "$name" --until working --until blocked --timeout 15000 >/dev/null 2>&1 \
+      || echo "warning: $id did not start working; look at pane $pane and press Enter if the prompt is still in its input" >&2
+  fi
 
   echo "started $id ($role, $(cat "$dir/model")) in pane $pane"
   echo "next: crew watch reports when $dir/status changes"
