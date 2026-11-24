@@ -180,8 +180,10 @@ cmd_spawn() {
   # Outside the repo the project home is outside the worktree too: let the agent read it.
   [[ $CREW_MODE == home ]] && args+=(--add-dir "$CREW_PROJECT")
   # Claude can look blocked for a moment while it starts; give it time to settle before giving up.
+  # A dialog (folder trust, a settings prompt) waits for the human: say so and give them ten minutes.
   if ! "$HERDR" agent start "$name" --kind claude --pane "$pane" --timeout 60000 -- "${args[@]}" >/dev/null 2>&1; then
-    "$HERDR" agent wait "$name" --until idle --timeout 60000 >/dev/null 2>&1 \
+    echo "waiting: $id shows a dialog in pane $pane; answer it there and crew carries on" >&2
+    "$HERDR" agent wait "$name" --until idle --timeout 600000 >/dev/null 2>&1 \
       || die "the agent did not start in pane $pane" "look at pane $pane (e.g. accept the folder-trust dialog), then crew spawn $id --role $role again"
   fi
 
