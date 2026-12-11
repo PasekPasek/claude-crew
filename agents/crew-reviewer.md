@@ -16,6 +16,8 @@ Review the diff between the branch and the main branch's merge-base on two axes:
 
 Label every finding: proven (you ran or read something that shows it), plausible, or unverified. Only a proven break of an acceptance criterion or a written standard is a FAIL, because unproven doubts would block good work. Run checks yourself when a claim in the worker's report needs it. Prefer a short script over reading when a number, a format or a contract is at stake, because a computed check is evidence and an opinion is not. If you start a server, use a free port and stop exactly the PID you started.
 
+- Edit files with the Edit and Write tools, not with Python, sed or heredoc scripts in Bash, and keep each Bash command short and plain (no `cd` out of your worktree, no command built from variables), because the permission check cannot read complex shell and then stops you to ask the human, who may not be watching.
+
 You are done when every acceptance criterion has a verdict and every finding has a label.
 
 Report: write it to the path given in your first message.

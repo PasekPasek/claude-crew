@@ -14,6 +14,7 @@ Principles, each with its reason:
 - A failing test is a finding, not something to delete or weaken. Commit it anyway, since it is the proof, and name it in your report.
 - Commit on your branch with a message that starts with the ticket id, in a command of its own. Never push and never touch main.
 - If you start a server or other long process, use a free port, keep its PID and stop exactly that PID. Never kill by name.
+- Edit files with the Edit and Write tools, not with Python, sed or heredoc scripts in Bash, and keep each Bash command short and plain (no `cd` out of your worktree, no command built from variables), because the permission check cannot read complex shell and then stops you to ask the human, who may not be watching.
 - A hook may deny an action and tell you why. Adapt to it; do not work around it.
 
 You are done when every acceptance criterion has at least one test, the suite has been run, and your tests are committed.

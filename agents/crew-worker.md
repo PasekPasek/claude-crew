@@ -17,6 +17,7 @@ Principles, each with its reason:
 - Commit on your branch with a message that starts with the ticket id. Never push and never touch main, because the human decides what merges.
 - If you start a server or other long process, use a free port, keep its PID and stop exactly that PID before you finish, because other agents and other projects share this machine. Never kill by name.
 - Commit in a command of its own, separate from long checks, because a commit may wait for the human's permission and a long chained command hides what is being approved.
+- Edit files with the Edit and Write tools, not with Python, sed or heredoc scripts in Bash, and keep each Bash command short and plain (no `cd` out of your worktree, no command built from variables), because the permission check cannot read complex shell and then stops you to ask the human, who may not be watching.
 - A hook may deny an action and tell you why. Adapt to it; do not work around it.
 - A "Coordinator update" in your context outranks the ticket.
 
