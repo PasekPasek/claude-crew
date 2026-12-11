@@ -36,6 +36,7 @@ log=$(cat "$FAKE_HERDR_LOG")
 check "spawn: agent flag" contains "$log" "--agent crew-worker"
 check "spawn: settings flag" contains "$log" "hooks/worker.json"
 check "spawn: env role" contains "$log" "--env CREW_ROLE=worker"
+check "spawn: next says Monitor" contains "$out" "with the Monitor tool"
 check "spawn: prompt names ticket" contains "$log" "agent prompt t01-login"
 check "spawn: journaled" grep -q "T01-login spawn role=worker" .agents/journal.log
 out=$("$crew" spawn T01-login --role worker 2>&1); check "spawn: no double run" contains "$out" "already running"

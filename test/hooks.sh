@@ -5,6 +5,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
 export CREW_PROJECTS=/nonexistent/projects.json   # repo mode unless a test maps a home
 export CREW_HOME; CREW_HOME=$(cd "$here/.." && pwd)
+export CREW_AUTOSTOP_DELAY=off   # the autostop test below turns it on
 
 setup() { # role -> sets CREW_* for a fresh task
   export CREW_ROOT; CREW_ROOT=$(new_repo)
@@ -78,6 +79,22 @@ printf 'DONE abc1234\n\n## Checks run\nnpm test: 12 passed\n' > "$CREW_TASK_DIR/
 out=$(gate); check "gate: valid report passes" test -z "$out"
 check "gate: status done" grep -qx done "$CREW_TASK_DIR/status"
 check "gate: done journaled" grep -q "T01-x done DONE abc1234" "$CREW_ROOT/.agents/journal.log"
+# autostop: a done agent's pane closes by itself, through `crew stop`, without the coordinator.
+setup worker
+export CREW_HERDR=$here/fake-herdr FAKE_HERDR_LOG; FAKE_HERDR_LOG=$(mktemp)
+echo w1:p7 > "$CREW_TASK_DIR/pane"
+printf 'DONE abc1234\n\n## Checks run\nok\n' > "$CREW_TASK_DIR/result.md"
+out=$( (cd "$CREW_WORKTREE" && CREW_AUTOSTOP_DELAY=0 gate) ); check "autostop: gate still passes" test -z "$out"
+for _ in $(seq 50); do grep -q "pane close w1:p7" "$FAKE_HERDR_LOG" && break; sleep 0.1; done
+check "autostop: pane closed" grep -q "pane close w1:p7" "$FAKE_HERDR_LOG"
+check "autostop: status stays done" grep -qx done "$CREW_TASK_DIR/status"
+check "autostop: report kept" test -s "$CREW_TASK_DIR/result.md"
+setup worker
+: > "$FAKE_HERDR_LOG"; echo w1:p8 > "$CREW_TASK_DIR/pane"
+printf 'DONE abc1234\n\n## Checks run\nok\n' > "$CREW_TASK_DIR/result.md"
+gate >/dev/null; sleep 0.5
+check "autostop: off leaves the pane" test ! -s "$FAKE_HERDR_LOG"
+unset CREW_HERDR
 setup worker
 printf 'DONE abc1234\n\n## Checks run\nok\n' > "$CREW_TASK_DIR/result.md"
 echo "Also update the README." >> "$CREW_TASK_DIR/steer.md"

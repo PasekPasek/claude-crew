@@ -205,7 +205,7 @@ cmd_spawn() {
   fi
 
   echo "started $id ($role, $(cat "$dir/model")) in pane $pane"
-  echo "next: crew watch reports when $dir/status changes"
+  echo "next: run 'crew watch' with the Monitor tool (it never exits; do not pipe or background it); its pane closes itself when the task is done"
 }
 
 cmd_steer() {

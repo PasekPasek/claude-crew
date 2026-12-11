@@ -17,6 +17,14 @@ if [[ -f $dir/steer.md ]]; then
     exit 0
   fi
 fi
+# A finished agent's pane is closed by crew itself, a few seconds after this hook returns, so it never waits on
+# the coordinator to remember `crew stop`. Detached: closing the pane ends this agent and its children.
+# The report, branch and journal stay. CREW_AUTOSTOP_DELAY=off disables it.
+autostop() {
+  local delay=${CREW_AUTOSTOP_DELAY:-5}
+  [[ $delay == off ]] && return 0
+  setsid -f bash -c 'sleep "$1"; cd "$4" && "$2/bin/crew" stop "$3" >/dev/null 2>&1' _ "$delay" "$CREW_HOME" "$id" "${CREW_ROOT:-$PWD}" </dev/null >/dev/null 2>&1 || true
+}
 report=$dir/result.md
 re=$(crew_contract "$CREW_ROLE")
 problem=""
@@ -30,6 +38,7 @@ fi
 if [[ -z $problem ]]; then
   date -Iseconds > "$dir/ended"; echo done > "$dir/status"
   crew_journal "$id" done "$(head -n1 "$report")"
+  autostop
   exit 0
 fi
 strikes=$(( $(cat "$dir/.strikes" 2>/dev/null || echo 0) + 1 ))
@@ -37,6 +46,7 @@ echo "$strikes" > "$dir/.strikes"
 if (( strikes >= 3 )); then
   date -Iseconds > "$dir/ended"; echo failed > "$dir/status"
   crew_journal "$id" failed "no valid report after 3 tries"
+  autostop
   exit 0
 fi
 jq -n --arg r "$problem" '{decision:"block",reason:$r}'
