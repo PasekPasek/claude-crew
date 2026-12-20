@@ -6,6 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 export CREW_PROJECTS=/nonexistent/projects.json   # repo mode unless a test maps a home
 export CREW_HOME; CREW_HOME=$(cd "$here/.." && pwd)
 export CREW_AUTOSTOP_DELAY=off   # the autostop test below turns it on
+export CREW_REFLECT=off          # the reflection tests below turn it on
 
 setup() { # role -> sets CREW_* for a fresh task
   export CREW_ROOT; CREW_ROOT=$(new_repo)
@@ -120,6 +121,31 @@ out=$(gate); check "clean: BLOCKED may leave work" test -z "$out"
 setup scout; real_wt
 printf 'ANSWER: x\n' > "$CREW_TASK_DIR/result.md"; echo x > "$CREW_WORKTREE/probe.txt"
 out=$(gate); check "clean: read-only role not checked" test -z "$out"
+# reflection: one prompt before the end, then the agent may stop; a proposal is journaled.
+export CREW_REFLECT=on
+setup worker
+printf 'DONE abc1234\n\n## Checks run\nok\n' > "$CREW_TASK_DIR/result.md"
+out=$(gate); check "reflect: first valid stop is held" blocked "$out"
+check "reflect: asks about future agents" contains "$out" "future agent"
+check "reflect: names Proposal" contains "$out" "## Proposal"
+check "reflect: not a strike" test ! -f "$CREW_TASK_DIR/.strikes"
+check "reflect: still running" grep -qx running "$CREW_TASK_DIR/status"
+out=$(gate); check "reflect: asked once" test -z "$out"
+check "reflect: then done" grep -qx done "$CREW_TASK_DIR/status"
+check "reflect: no proposal, no journal line" bash -c '! grep -q "T01-x proposal" "$1"' _ "$CREW_ROOT/.agents/journal.log"
+setup worker
+printf 'DONE abc1234\n\n## Checks run\nok\n' > "$CREW_TASK_DIR/result.md"
+gate >/dev/null
+printf '\n## Proposal\nstyleguide.md: says npm, repo uses pnpm (package.json). none known\n' >> "$CREW_TASK_DIR/result.md"
+out=$(gate); check "reflect: proposal accepted" test -z "$out"
+check "reflect: proposal journaled" grep -q "T01-x proposal" "$CREW_ROOT/.agents/journal.log"
+setup worker
+echo "wrong" > "$CREW_TASK_DIR/result.md"
+out=$(gate); check "reflect: bad report fixed first" contains "$out" "must match"
+setup docs
+printf 'DOCS abc1234\n\n## Checks run\nok\n' > "$CREW_TASK_DIR/result.md"
+out=$(gate); check "reflect: docs told not to propose docs work" contains "$out" "this was a docs task"
+export CREW_REFLECT=off
 setup scout
 printf 'ANSWER: auth lives in src/auth\n' > "$CREW_TASK_DIR/result.md"
 out=$(gate); check "gate: scout needs no Checks run" test -z "$out"

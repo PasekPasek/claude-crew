@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stop: an agent may finish only with a report whose first line follows its role's contract.
-# Write roles also list what they ran and leave a clean worktree. Accepting the report is what marks the task done.
+# Write roles also list what they ran and leave a clean worktree. Every agent gets one reflection
+# prompt before the end. Accepting the report is what marks the task done.
 set -uo pipefail
 [[ -n ${CREW_TASK_DIR:-} ]] || exit 0
 . "$CREW_HOME/hooks/lib.sh"
@@ -41,7 +42,16 @@ elif crew_writes "$CREW_ROLE" && ! head -n1 "$report" | grep -q '^BLOCKED:' \
   [[ -n $dirty ]] && problem="Your worktree is not clean; only commits reach the reviewer and the merge. Commit what belongs to the ticket, delete what does not (scratch files, logs), then stop again. git status shows:
 $dirty"
 fi
+# One reflection before the end (after Limen's reflection step): what should a future agent know?
+# Not a strike. CREW_REFLECT=off disables it.
+if [[ -z $problem && ${CREW_REFLECT:-on} != off && ! -f $dir/.reflected ]]; then
+  : > "$dir/.reflected"
+  extra=""; [[ $CREW_ROLE == docs ]] && extra=" Do not propose more documentation work: this was a docs task."
+  jq -n --arg r "Before you stop: did this work reveal something that would change a future agent's decision? Think of product direction, principles, architecture and its reasons, conventions, rejected approaches, non-obvious discoveries, and stale or contradicting docs (vision.md, styleguide.md, README). Usually the answer is no: then just stop again, with no edits and no more research. If one gap matters, append to $report a section '## Proposal' with: area, the claim or gap, why it matters, evidence (a file, test or commit), uncertainty (or \"none known\"). It is a suggestion for the human, not a rule; no secrets, logs or chat.$extra" '{decision:"block",reason:$r}'
+  exit 0
+fi
 if [[ -z $problem ]]; then
+  grep -q '^## Proposal' "$report" && crew_journal "$id" proposal "see $report"
   date -Iseconds > "$dir/ended"; echo done > "$dir/status"
   crew_journal "$id" done "$(head -n1 "$report")"
   autostop

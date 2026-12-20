@@ -138,7 +138,7 @@ cmd_spawn() {
 
   # A new run starts clean; the previous report is kept for the coordinator.
   [[ -f $dir/result.md ]] && mv "$dir/result.md" "$dir/result.prev.md"
-  rm -f "$dir/.strikes" "$dir/.calls" "$dir/.steer-seen" "$dir/ended"
+  rm -f "$dir/.strikes" "$dir/.calls" "$dir/.steer-seen" "$dir/.reflected" "$dir/ended"
   # A pane left by a failed start (e.g. a dialog) is closed, so a retry does not stack panes.
   [[ -f $dir/pane ]] && { "$HERDR" pane close "$(cat "$dir/pane")" >/dev/null 2>&1 || true; }
 

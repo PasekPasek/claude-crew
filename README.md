@@ -188,6 +188,8 @@ The coordinator (your session) then:
 3. On `PASS` it shows the diff and **asks you before every merge**. On `FAIL` it tries one repair,
    then re-reviews: the same reviewer task checks the old blockers first, then only the new commits.
    A second `FAIL` comes to you with the reviewer's diagnosis (shared cause, simpler fix, or split).
+   Before any agent stops it is asked once whether it learned something a future agent should know;
+   a `## Proposal` in its report comes to you as a suggested edit to `vision.md`, `styleguide.md` or docs.
 4. To correct a running agent, just tell the coordinator; it runs `crew steer <id> "…"` and the
    agent reads it after its next tool call.
 5. After the code tickets merge, a **docs** ticket can bring the README up to date.
@@ -232,7 +234,7 @@ are no-ops outside a crew task, so your own sessions are not affected.
 |---|---|---|---|
 | `guard.sh` | before every Edit/Write/Bash (PreToolUse) | Denies, with a reason the agent reads: writes outside its worktree or outside its role's globs in `crew.json` (a reviewer writes nothing but its report, a tester only test files); `git push`, `reset --hard`, `clean -f`, `branch -D`, checking out main; writing the journal; `pkill`/`killall` | an agent cannot damage main, other agents' work or other processes, whatever it decides |
 | `steer.sh` | after every tool call (PostToolUse) | Delivers new lines from `steer.md` ("Coordinator update, it outranks the ticket"); every 25 calls repeats "stay inside the ticket, report what you ran" | the coordinator can correct a running agent without interrupting it; long runs drift less |
-| `stop-gate.sh` | when the agent wants to finish (Stop) | Delivers a steer that came while it was wrapping up; refuses to stop until `result.md` exists and its first line matches the role's contract (`DONE <sha>`, `PASS <sha>`, `ANSWER:` …) and, for writing roles, has `## Checks run` and a clean worktree (except `BLOCKED:`); then sets `status=done`; after 3 refusals sets `failed` | "done" always means a report the coordinator can parse, never a silent exit |
+| `stop-gate.sh` | when the agent wants to finish (Stop) | Delivers a steer that came while it was wrapping up; refuses to stop until `result.md` exists and its first line matches the role's contract (`DONE <sha>`, `PASS <sha>`, `ANSWER:` …) and, for writing roles, has `## Checks run` and a clean worktree (except `BLOCKED:`); asks one reflection question (a `## Proposal` is optional, `CREW_REFLECT=off` disables it); then sets `status=done`; after 3 refusals sets `failed` | "done" always means a report the coordinator can parse, never a silent exit |
 | `board.sh` | when the coordinator session starts (SessionStart) | Injects the `crew jobs` table and the last journal lines | a new or resumed session knows what crew is doing without being told |
 
 ## Trust boundary
