@@ -310,7 +310,7 @@ pending_asks() { # <task dir> -> "<n> <summary>" per open request
   for f in "$1"/ask/*.json; do
     [[ -f $f ]] || continue
     n=$(basename "$f" .json)
-    [[ -f $1/ask/$n.answer || -f $1/ask/$n.expired ]] && continue
+    [[ -f $1/ask/$n.answer || -f $1/ask/$n.expired || -f $1/ask/$n.settled ]] && continue
     echo "$n $(cat "$1/ask/$n.txt" 2>/dev/null)"
   done
 }
@@ -340,6 +340,7 @@ cmd_answer() {
   [[ -n $n && -f $dir/ask/$n.json ]] || die "$id has no open permission request" "crew asks"
   [[ -f $dir/ask/$n.answer ]] && die "request $n of $id is already answered" "crew asks"
   [[ -f $dir/ask/$n.expired ]] && die "request $n of $id expired; it now waits in the pane" "crew peek $id"
+  [[ -f $dir/ask/$n.settled ]] && die "request $n of $id was answered in the pane" "crew asks"
   printf '%s %s\n' "$verdict" "$*" > "$dir/ask/$n.answer"
   echo "answered $id request $n: $verdict"
   echo "next: the agent continues within a second"

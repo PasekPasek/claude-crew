@@ -36,7 +36,7 @@ case $tool in
     jw='(>|tee|sed[[:space:]]+-i|truncate|rm|mv|cp)[^;&|]*journal\.log'
     [[ $cmd =~ $jw ]] && deny "The journal is written only by crew. To read it: crew journal [lines]."
     # Only the human answers a permission request, through the coordinator.
-    aw='crew[[:space:]]+answer|\.answer([^[:alnum:]_]|$)'
+    aw='crew[[:space:]]+answer|(^|[/[:space:]])ask/[0-9]+\.answer'
     [[ $cmd =~ $aw ]] && deny "Only the human answers permission requests, through the coordinator. Wait for the answer, or continue without it."
     # Killing by name hits every matching process on the machine, other projects included.
     kn='(^|[;&|(`[:space:]])(pkill|killall)([[:space:]]|$)'

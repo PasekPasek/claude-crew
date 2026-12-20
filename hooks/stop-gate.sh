@@ -6,6 +6,7 @@ set -uo pipefail
 [[ -n ${CREW_TASK_DIR:-} ]] || exit 0
 . "$CREW_HOME/hooks/lib.sh"
 cat >/dev/null
+crew_settle_asks
 dir=$CREW_TASK_DIR; id=$(basename "$dir")
 [[ $(cat "$dir/status" 2>/dev/null) == running ]] || exit 0
 # A steer that lands while the agent is wrapping up would never be read: deliver it now and

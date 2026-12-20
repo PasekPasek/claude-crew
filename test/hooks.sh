@@ -205,6 +205,16 @@ setup worker
 out=$(bash_input "crew answer T01-x 1 yes" | guard); check "guard: agent cannot answer itself" denied "$out"
 out=$(bash_input "echo yes > ../.agents/tasks/T01-x/ask/1.answer" | guard); check "guard: agent cannot write an answer file" denied "$out"
 out=$(bash_input "npm run answers" | guard); check "guard: ordinary command passes" test -z "$out"
+out=$(bash_input "cat src/quiz.answer.ts" | guard); check "guard: a .answer source file is fine" test -z "$out"
+# answered in the pane: the next tool call (PostToolUse) settles the request and the hook stops waiting.
+setup worker
+( ask "docker ps" 30 > "$CREW_TASK_DIR/hook.out" ) &
+for _ in $(seq 50); do [[ -f $CREW_TASK_DIR/ask/1.json ]] && break; sleep 0.1; done
+start=$(date +%s); steer >/dev/null; wait
+check "ask: settled by the next tool call" test -f "$CREW_TASK_DIR/ask/1.settled"
+check "ask: settled hook gives no decision" test ! -s "$CREW_TASK_DIR/hook.out"
+check "ask: settled hook stops at once" test $(( $(date +%s) - start )) -lt 5
+check "ask: settled is not expired" test ! -f "$CREW_TASK_DIR/ask/1.expired"
 
 # --- board ---
 setup worker

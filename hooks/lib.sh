@@ -64,3 +64,14 @@ crew_contract() {
 crew_writes() {
   jq -e --arg r "$1" '(.write[$r] // []) | length > 0' "$CREW_HOME/crew.json" >/dev/null
 }
+
+# crew_settle_asks — the agent moved on (a tool ran, it wants to stop), so any permission request
+# still open was answered in the pane: close it, and hooks/ask.sh stops waiting without a decision.
+crew_settle_asks() {
+  local f n q=$CREW_TASK_DIR/ask
+  for f in "$q"/*.json; do
+    [[ -f $f ]] || continue
+    n=${f%.json}
+    [[ -f $n.answer || -f $n.expired || -f $n.settled ]] || : > "$n.settled"
+  done
+}

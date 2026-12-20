@@ -4,6 +4,8 @@
 set -uo pipefail
 [[ -n ${CREW_TASK_DIR:-} ]] || exit 0
 cat >/dev/null
+. "$CREW_HOME/hooks/lib.sh"
+crew_settle_asks
 dir=$CREW_TASK_DIR
 calls=$(( $(cat "$dir/.calls" 2>/dev/null || echo 0) + 1 ))
 echo "$calls" > "$dir/.calls"

@@ -110,6 +110,9 @@ out=$("$crew" answer T04-b 1 yes 2>&1); check "answer: not twice" contains "$out
 out=$("$crew" asks 2>&1); check "asks: none left" contains "$out" "no agent waits"
 echo '{}' > $d/ask/2.json; : > $d/ask/2.expired
 out=$("$crew" answer T04-b 2 yes 2>&1); check "answer: expired goes to the pane" contains "$out" "expired"
+echo '{}' > $d/ask/3.json; : > $d/ask/3.settled
+out=$("$crew" asks 2>&1); check "asks: settled is not open" contains "$out" "no agent waits"
+out=$("$crew" answer T04-b 3 yes 2>&1); check "answer: settled was answered in the pane" contains "$out" "answered in the pane"
 echo done > $d/status
 
 # --- the other five roles ---

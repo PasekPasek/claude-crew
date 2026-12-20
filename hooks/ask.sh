@@ -20,6 +20,7 @@ crew_journal "$id" ask "$n $summary"
 
 wait=${CREW_ASK_WAIT:-540}; start=$(date +%s)
 while [[ ! -f $q/$n.answer ]]; do
+  [[ -f $q/$n.settled ]] && exit 0   # answered in the pane; the agent already moved on
   if (( $(date +%s) - start >= wait )) || [[ $(cat "$dir/status" 2>/dev/null) != running ]]; then
     : > "$q/$n.expired"; crew_journal "$id" ask-expired "$n (answer it in the pane)"
     exit 0
