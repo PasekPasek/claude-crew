@@ -40,7 +40,7 @@ elif crew_writes "$CREW_ROLE" && ! head -n1 "$report" | grep -q '^BLOCKED:' \
      && git -C "${CREW_WORKTREE:-.}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   # Only commits leave the worktree: what is not committed is not reviewed and not merged.
   dirty=$(git -C "$CREW_WORKTREE" status --porcelain 2>/dev/null | head -n 10)
-  [[ -n $dirty ]] && problem="Your worktree is not clean; only commits reach the reviewer and the merge. Commit what belongs to the ticket, delete what does not (scratch files, logs), then stop again. git status shows:
+  [[ -n $dirty ]] && problem="Your worktree is not clean; only commits reach the reviewer and the merge. Commit what belongs to the ticket. Restore tracked files you did not mean to change, such as regenerated lockfiles or generated code (git restore <file>), and delete new files that do not belong (scratch files, logs). Then stop again. git status shows:
 $dirty"
 fi
 # One reflection before the end (after Limen's reflection step): what should a future agent know?
