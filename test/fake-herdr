@@ -8,5 +8,8 @@ case "$1 $2" in
               echo "{\"result\":{\"pane\":{\"pane_id\":\"$3\",\"agent_status\":\"$status\"}}}" ;;
   "pane read") echo "Do you want to proceed?"; echo " 1. Yes" ;;
   "agent start") [[ -z ${FAKE_HERDR_START_FAIL:-} ]] ;;
+  # After a failed start crew waits for a dialog to be answered: a failed start stays failed
+  # unless the test says the human answered it (FAKE_HERDR_DIALOG_ANSWERED).
+  "agent wait") [[ -z ${FAKE_HERDR_START_FAIL:-} || -n ${FAKE_HERDR_DIALOG_ANSWERED:-} ]] ;;
   *) exit 0 ;;
 esac

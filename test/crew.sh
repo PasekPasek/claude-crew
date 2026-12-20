@@ -167,6 +167,13 @@ check "retry: failed start not running" test ! -f .agents/tasks/T05-retry/status
 "$crew" spawn T05-retry --role scout >/dev/null 2>&1
 check "retry: stale pane closed" grep -q "pane close w1:p9" "$FAKE_HERDR_LOG"
 check "retry: second start runs" grep -qx running .agents/tasks/T05-retry/status
+# A startup dialog answered while crew waits: the same spawn carries on.
+echo done > .agents/tasks/T05-retry/status
+ticket T05-dialog
+out=$(FAKE_HERDR_START_FAIL=1 FAKE_HERDR_DIALOG_ANSWERED=1 "$crew" spawn T05-dialog --role scout 2>&1)
+check "dialog: says it waits" contains "$out" "shows a dialog in pane"
+check "dialog: answered start runs" grep -qx running .agents/tasks/T05-dialog/status
+echo done > .agents/tasks/T05-dialog/status
 
 # --- project home outside the repo ---
 repo2=$(new_repo); cd "$repo2"
