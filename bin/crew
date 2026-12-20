@@ -160,6 +160,11 @@ cmd_spawn() {
     else
       git -C "$CREW_ROOT" worktree add -q --detach "$wt" "${branch:-HEAD}"
     fi
+  elif ! crew_writes "$role"; then
+    # A read-only role runs again (a re-review after a repair): move it to the branch's new tip,
+    # or it would judge the commit it saw last time.
+    git -C "$wt" checkout -q --detach "${branch:-HEAD}" \
+      || die "could not move $wt to ${branch:-HEAD}" "look at git -C $wt status; a reviewer never edits code"
   fi
 
   local anchor=(--current --direction right) last out pane
@@ -196,6 +201,10 @@ cmd_spawn() {
   [[ -n $branch ]] && first+=" Branch: $branch."
   [[ -n $base ]] && first+=" It starts from $base."
   [[ $role == reviewer && -f $CREW_PROJECT/CODING_STANDARDS.md ]] && first+=" Coding standards: $CREW_PROJECT/CODING_STANDARDS.md."
+  if [[ -f $dir/result.prev.md ]]; then
+    if [[ $role == reviewer ]]; then first+=" This is a re-review: your previous review is $dir/result.prev.md."
+    else first+=" Your previous report on this task: $dir/result.prev.md."; fi
+  fi
   first+=" When you finish, write your report to $dir/result.md."
   # Check that the prompt was submitted: a fresh Claude can drop the Enter and leave the text in its input.
   if ! "$HERDR" agent prompt "$name" "$first" --wait --until working --until blocked --timeout 20000 >/dev/null 2>&1; then

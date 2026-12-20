@@ -95,6 +95,14 @@ echo working > "$FAKE_HERDR_STATUS_FILE"
 for st in .agents/tasks/*/status; do echo done > "$st"; done
 git -C .agents/worktrees/T01-login -c user.email=t@t -c user.name=t commit -q --allow-empty -m "T01-login work"
 work=$(git rev-parse crew/T01-login)
+# re-review: the same review task runs again after a repair, on the branch's new tip.
+echo "FAIL abc1234" > .agents/tasks/T02-review/result.md; echo queued > .agents/tasks/T02-review/status
+: > "$FAKE_HERDR_LOG"
+out=$("$crew" spawn T02-review --role reviewer --branch crew/T01-login 2>&1); check "re-review: started" contains "$out" "started T02-review"
+check "re-review: worktree at new tip" test "$(git -C .agents/worktrees/T02-review rev-parse HEAD)" = "$work"
+check "re-review: first review kept" grep -qx "FAIL abc1234" .agents/tasks/T02-review/result.prev.md
+check "re-review: reviewer told" grep -q "This is a re-review: your previous review is .*result.prev.md" "$FAKE_HERDR_LOG"
+echo done > .agents/tasks/T02-review/status
 ticket T06-test
 out=$("$crew" spawn T06-test --role tester --branch crew/T01-login 2>&1); check "spawn: tester" contains "$out" "started T06-test (tester, sonnet)"
 check "spawn: tester own branch" git show-ref --verify --quiet refs/heads/crew/T06-test

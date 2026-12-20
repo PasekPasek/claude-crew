@@ -186,7 +186,8 @@ The coordinator (your session) then:
    (run under Monitor) wakes the coordinator, which closes the pane and starts a **reviewer**
    (optionally a **tester** first).
 3. On `PASS` it shows the diff and **asks you before every merge**. On `FAIL` it tries one repair,
-   then asks you.
+   then re-reviews: the same reviewer task checks the old blockers first, then only the new commits.
+   A second `FAIL` comes to you with the reviewer's diagnosis (shared cause, simpler fix, or split).
 4. To correct a running agent, just tell the coordinator; it runs `crew steer <id> "…"` and the
    agent reads it after its next tool call.
 5. After the code tickets merge, a **docs** ticket can bring the README up to date.
