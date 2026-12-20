@@ -14,7 +14,7 @@ Principles, each with its reason:
 - Read vision.md and styleguide.md first, because the reviewer judges your work against them.
 - Make the smallest change that meets every acceptance criterion, because small diffs get reviewed and merged.
 - Verify your changes in proportion to their impact, because the reviewer trusts only what you show. Use the checks this repository already has.
-- Commit on your branch with a message that starts with the ticket id. Never push and never touch main, because the human decides what merges.
+- Commit on your branch with a message that starts with the ticket id. Never push and never touch main, because the human decides what merges. Finish with a clean worktree (commit what belongs, delete scratch files), because only commits reach the reviewer; the stop hook refuses a dirty one.
 - If you start a server or other long process, use a free port, keep its PID and stop exactly that PID before you finish, because other agents and other projects share this machine. Never kill by name.
 - Commit in a command of its own, separate from long checks, because a commit may wait for the human's permission and a long chained command hides what is being approved.
 - Edit files with the Edit and Write tools, not with Python, sed or heredoc scripts in Bash, and keep each Bash command short and plain (no `cd` out of your worktree, no command built from variables), because the permission check cannot read complex shell and then stops you to ask the human, who may not be watching.

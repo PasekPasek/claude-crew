@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stop: an agent may finish only with a report whose first line follows its role's contract.
-# Write roles also list what they ran. Accepting the report is what marks the task done.
+# Write roles also list what they ran and leave a clean worktree. Accepting the report is what marks the task done.
 set -uo pipefail
 [[ -n ${CREW_TASK_DIR:-} ]] || exit 0
 . "$CREW_HOME/hooks/lib.sh"
@@ -34,6 +34,12 @@ elif ! head -n1 "$report" | grep -Eq "$re"; then
   problem="The first line of $report must match: $re"
 elif crew_writes "$CREW_ROLE" && ! grep -qi '^## Checks run' "$report"; then
   problem="Add a '## Checks run' section to $report: what you ran and what it showed."
+elif crew_writes "$CREW_ROLE" && ! head -n1 "$report" | grep -q '^BLOCKED:' \
+     && git -C "${CREW_WORKTREE:-.}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  # Only commits leave the worktree: what is not committed is not reviewed and not merged.
+  dirty=$(git -C "$CREW_WORKTREE" status --porcelain 2>/dev/null | head -n 10)
+  [[ -n $dirty ]] && problem="Your worktree is not clean; only commits reach the reviewer and the merge. Commit what belongs to the ticket, delete what does not (scratch files, logs), then stop again. git status shows:
+$dirty"
 fi
 if [[ -z $problem ]]; then
   date -Iseconds > "$dir/ended"; echo done > "$dir/status"

@@ -13,6 +13,7 @@ setup() { # role -> sets CREW_* for a fresh task
   export CREW_TASK_DIR=$CREW_ROOT/.agents/tasks/T01-x
   export CREW_WORKTREE=$CREW_ROOT/.agents/worktrees/T01-x
   mkdir -p "$CREW_TASK_DIR" "$CREW_WORKTREE"; echo running > "$CREW_TASK_DIR/status"
+  echo .agents/ >> "$CREW_ROOT/.git/info/exclude"   # as crew init does with .gitignore
 }
 write_input() { jq -n --arg t "$1" --arg p "$2" '{tool_name:$t,tool_input:{file_path:$p}}'; }
 bash_input() { jq -n --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}'; }
@@ -102,6 +103,23 @@ out=$(gate); check "gate: unread steer blocks stop" blocked "$out"
 check "gate: unread steer delivered" contains "$out" "Also update the README."
 check "gate: unread steer is not a strike" test ! -f "$CREW_TASK_DIR/.strikes"
 out=$(gate); check "gate: after steer read, stop allowed" test -z "$out"
+# clean worktree: only commits leave, so a writing role may not stop with uncommitted work.
+real_wt() { git -C "$CREW_WORKTREE" init -q; git -C "$CREW_WORKTREE" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init; }
+setup worker; real_wt
+printf 'DONE abc1234\n\n## Checks run\nok\n' > "$CREW_TASK_DIR/result.md"
+echo scratch > "$CREW_WORKTREE/notes.txt"
+out=$(gate); check "clean: dirty worktree blocks" blocked "$out"
+check "clean: reason names the file" contains "$out" "notes.txt"
+check "clean: still running" grep -qx running "$CREW_TASK_DIR/status"
+rm "$CREW_WORKTREE/notes.txt"
+out=$(gate); check "clean: clean worktree passes" test -z "$out"
+setup worker; real_wt
+printf 'BLOCKED: the API key is missing\n\n## Checks run\nnone\n' > "$CREW_TASK_DIR/result.md"
+echo half > "$CREW_WORKTREE/half.txt"
+out=$(gate); check "clean: BLOCKED may leave work" test -z "$out"
+setup scout; real_wt
+printf 'ANSWER: x\n' > "$CREW_TASK_DIR/result.md"; echo x > "$CREW_WORKTREE/probe.txt"
+out=$(gate); check "clean: read-only role not checked" test -z "$out"
 setup scout
 printf 'ANSWER: auth lives in src/auth\n' > "$CREW_TASK_DIR/result.md"
 out=$(gate); check "gate: scout needs no Checks run" test -z "$out"
