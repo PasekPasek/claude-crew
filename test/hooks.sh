@@ -174,6 +174,38 @@ gate >/dev/null; gate >/dev/null; out=$(gate)
 check "gate: third strike lets it stop" test -z "$out"
 check "gate: third strike marks failed" grep -qx failed "$CREW_TASK_DIR/status"
 
+# --- ask: a permission request goes to the coordinator, the human answers ---
+ask() { jq -n --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c},permission_suggestions:[{type:"addRules",rules:[{toolName:"Bash",ruleContent:"npm install:*"}],behavior:"allow",destination:"session"}]}' \
+        | CREW_ASK_WAIT=${2:-10} "$CREW_HOME/hooks/ask.sh"; }
+decision() { jq -r '.hookSpecificOutput.decision.behavior' <<<"$1" 2>/dev/null; }
+setup worker
+( sleep 1; echo "yes" > "$CREW_TASK_DIR/ask/1.answer" ) &
+out=$(ask "npm install left-pad")
+check "ask: request written" grep -q "npm install left-pad" "$CREW_TASK_DIR/ask/1.txt"
+check "ask: yes allows" test "$(decision "$out")" = allow
+check "ask: yes adds no rule" test "$(jq -r '.hookSpecificOutput.decision.updatedPermissions' <<<"$out")" = null
+check "ask: journaled" grep -q "T01-x ask 1 Bash: npm install left-pad" "$CREW_ROOT/.agents/journal.log"
+check "ask: answer journaled" grep -q "T01-x answered 1 yes" "$CREW_ROOT/.agents/journal.log"
+( sleep 1; echo "always" > "$CREW_TASK_DIR/ask/2.answer" ) &
+out=$(ask "npm install zod")
+check "ask: always allows" test "$(decision "$out")" = allow
+check "ask: always keeps the suggested rule" contains "$out" "npm install:*"
+( sleep 1; echo "no use the vendored copy" > "$CREW_TASK_DIR/ask/3.answer" ) &
+out=$(ask "docker compose up")
+check "ask: no denies" test "$(decision "$out")" = deny
+check "ask: reason reaches the agent" contains "$out" "use the vendored copy"
+out=$(ask "docker system prune" 2)
+check "ask: no answer means no decision" test -z "$out"
+check "ask: expiry recorded" test -f "$CREW_TASK_DIR/ask/4.expired"
+echo done > "$CREW_TASK_DIR/status"
+out=$(ask "npm ci" 10); check "ask: stops waiting when the task ends" test -z "$out"
+unset CREW_TASK_DIR
+out=$(ask "npm ci"); check "ask: silent outside crew" test -z "$out"
+setup worker
+out=$(bash_input "crew answer T01-x 1 yes" | guard); check "guard: agent cannot answer itself" denied "$out"
+out=$(bash_input "echo yes > ../.agents/tasks/T01-x/ask/1.answer" | guard); check "guard: agent cannot write an answer file" denied "$out"
+out=$(bash_input "npm run answers" | guard); check "guard: ordinary command passes" test -z "$out"
+
 # --- board ---
 setup worker
 echo "# T01" > "$CREW_TASK_DIR/ticket.md"; echo "w1:p1" > "$CREW_TASK_DIR/pane"
@@ -207,6 +239,6 @@ for r in scout researcher judge advisor worker tester reviewer docs; do
 done
 
 # --- worker.json ---
-check "settings: valid json" jq -e '.hooks.PreToolUse and .hooks.PostToolUse and .hooks.Stop' "$CREW_HOME/hooks/worker.json"
+check "settings: valid json" jq -e '.hooks.PreToolUse and .hooks.PostToolUse and .hooks.Stop and .hooks.PermissionRequest' "$CREW_HOME/hooks/worker.json"
 
 finish

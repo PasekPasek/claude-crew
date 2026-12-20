@@ -35,6 +35,9 @@ case $tool in
     # Reading the journal is fine (docs quote it); writing, moving or deleting it is not.
     jw='(>|tee|sed[[:space:]]+-i|truncate|rm|mv|cp)[^;&|]*journal\.log'
     [[ $cmd =~ $jw ]] && deny "The journal is written only by crew. To read it: crew journal [lines]."
+    # Only the human answers a permission request, through the coordinator.
+    aw='crew[[:space:]]+answer|\.answer([^[:alnum:]_]|$)'
+    [[ $cmd =~ $aw ]] && deny "Only the human answers permission requests, through the coordinator. Wait for the answer, or continue without it."
     # Killing by name hits every matching process on the machine, other projects included.
     kn='(^|[;&|(`[:space:]])(pkill|killall)([[:space:]]|$)'
     [[ $cmd =~ $kn ]] && deny "Do not kill processes by name (pkill/killall): it stops other projects' processes too. Start servers on a free port, keep the PID (\$!) and kill only that PID."

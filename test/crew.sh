@@ -91,6 +91,27 @@ out=$("$crew" peek T04-b 2>&1); check "peek: shows the prompt" contains "$out" "
 out=$("$crew" journal 5 2>&1);   check "journal: shows recent lines" contains "$out" "merge abc1234"
 echo working > "$FAKE_HERDR_STATUS_FILE"
 
+# --- asks and answer: the human answers an agent's permission request through crew ---
+d=.agents/tasks/T04-b; echo running > $d/status; mkdir -p $d/ask
+echo '{}' > $d/ask/1.json; echo "Bash: npm install left-pad" > $d/ask/1.txt
+out=$("$crew" asks 2>&1); check "asks: lists the request" contains "$out" "T04-b 1 Bash: npm install left-pad"
+out=$(CREW_WATCH_INTERVAL=1 timeout 3 "$crew" watch 2>&1 || true)
+check "watch: reports asks" contains "$out" "T04-b asks 1: Bash: npm install left-pad"
+check "watch: asks once" test "$(grep -c 'asks 1' <<<"$out")" = 1
+# The same prompt shows in the pane, so Herdr says blocked: watch stays quiet about it.
+echo blocked > "$FAKE_HERDR_STATUS_FILE"; echo w1:p9 > $d/pane
+out=$(CREW_WATCH_INTERVAL=1 timeout 3 "$crew" watch 2>&1 || true)
+check "watch: open ask hides blocked" bash -c '! grep -q "T04-b blocked" <<<"$1"' _ "$out"
+echo working > "$FAKE_HERDR_STATUS_FILE"
+out=$("$crew" answer T04-b maybe 2>&1); check "answer: only yes, always or no" contains "$out" "answer yes, always or no"
+out=$("$crew" answer T04-b no "use the lockfile" 2>&1); check "answer: latest request by default" contains "$out" "answered T04-b request 1: no"
+check "answer: file written" grep -qx "no use the lockfile" $d/ask/1.answer
+out=$("$crew" answer T04-b 1 yes 2>&1); check "answer: not twice" contains "$out" "already answered"
+out=$("$crew" asks 2>&1); check "asks: none left" contains "$out" "no agent waits"
+echo '{}' > $d/ask/2.json; : > $d/ask/2.expired
+out=$("$crew" answer T04-b 2 yes 2>&1); check "answer: expired goes to the pane" contains "$out" "expired"
+echo done > $d/status
+
 # --- the other five roles ---
 for st in .agents/tasks/*/status; do echo done > "$st"; done
 git -C .agents/worktrees/T01-login -c user.email=t@t -c user.name=t commit -q --allow-empty -m "T01-login work"

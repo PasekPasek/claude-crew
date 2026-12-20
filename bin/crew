@@ -33,8 +33,11 @@ crew spawn <id> --role R [--model M] [--branch B]   start an agent on <state>/ta
 crew steer <id> "text"                      correct a running agent (read after its next tool call)
 crew jobs                                   table of tasks; marks dead panes failed
 crew watch                                  print a line on every status change, and when an agent
-                                            waits on a prompt (blocked) or resumes (unblocked); run under Monitor
+                                            waits on a prompt (blocked) or resumes (unblocked), and on each
+                                            permission request (asks); run under Monitor
 crew peek <id> [lines]                      show the last lines of the agent's pane (what is it asking?)
+crew asks                                   permission requests that wait for the human's answer
+crew answer <id> [n] yes|always|no [reason] answer one (always: also for the rest of that session)
 crew journal [lines]                        show the end of <state>/journal.log (default 40 lines)
 crew stop <id>                              close the agent's pane; keep files and branch
 crew log <id> <event> [detail]              append to the journal (e.g. merge)
@@ -260,8 +263,8 @@ cmd_jobs() {
 
 cmd_watch() {
   paths
-  declare -A seen=() waiting=()
-  local f d id st ps
+  declare -A seen=() waiting=() asked=()
+  local f d id st ps line open
   while :; do
     for f in "$CREW_STATE"/tasks/*/status; do
       [[ -f $f ]] || continue
@@ -272,6 +275,17 @@ cmd_watch() {
       seen[$id]=$st
       # A prompt (permission, trust dialog) leaves status=running; only Herdr knows the agent waits.
       ps=""; [[ $st == running ]] && ps=$(pane_status "$(cat "$d/pane" 2>/dev/null)")
+      # A permission request routed through hooks/ask.sh: print each once. Its prompt also shows in
+      # the pane, so Herdr reports blocked; that is the same request, so say nothing more until it
+      # is answered or expires (an expired one is a plain blocked prompt again).
+      open=""
+      while IFS= read -r line; do
+        [[ -n $line ]] || continue
+        open=1
+        [[ -z ${asked[$id:${line%% *}]:-} ]] || continue
+        asked[$id:${line%% *}]=1; echo "$id asks ${line%% *}: ${line#* } (crew answer $id ${line%% *} yes|always|no)"
+      done < <(pending_asks "$d")
+      [[ -n $open ]] && ps=""
       if [[ $ps == blocked && -z ${waiting[$id]:-} ]]; then
         waiting[$id]=1; echo "$id blocked waiting on a prompt (crew peek $id)"
       elif [[ $ps != blocked && -n ${waiting[$id]:-} ]]; then
@@ -288,6 +302,47 @@ cmd_peek() {
   paths
   local pane; pane=$(cat "$(task_dir "$id")/pane" 2>/dev/null) || die "$id has no pane" "crew jobs"
   "$HERDR" pane read "$pane" --lines "$lines" 2>/dev/null | grep -v '^[[:space:]]*$' || die "cannot read pane $pane" "crew jobs"
+}
+
+# A permission request waits while <n>.json has neither an answer nor an expiry (hooks/ask.sh).
+pending_asks() { # <task dir> -> "<n> <summary>" per open request
+  local f n
+  for f in "$1"/ask/*.json; do
+    [[ -f $f ]] || continue
+    n=$(basename "$f" .json)
+    [[ -f $1/ask/$n.answer || -f $1/ask/$n.expired ]] && continue
+    echo "$n $(cat "$1/ask/$n.txt" 2>/dev/null)"
+  done
+}
+
+cmd_asks() {
+  paths
+  local dir any=0 line
+  for dir in "$CREW_STATE"/tasks/*/; do
+    while IFS= read -r line; do
+      [[ -n $line ]] || continue
+      any=1; echo "$(basename "$dir") $line"
+    done < <(pending_asks "${dir%/}")
+  done
+  (( any )) && echo "next: ask the human about each, then crew answer <id> <n> yes|always|no [reason]" \
+            || echo "next: no agent waits for a permission"
+}
+
+cmd_answer() {
+  local id=${1:-}; shift || true
+  [[ -n $id ]] || die "usage: crew answer <id> [n] yes|always|no [reason]" "crew asks"
+  paths
+  local dir n verdict; dir=$(task_dir "$id")
+  if [[ ${1:-} =~ ^[0-9]+$ ]]; then n=$1; shift
+  else n=$(pending_asks "$dir" | tail -n1 | cut -d' ' -f1); fi
+  verdict=${1:-}; shift || true
+  [[ $verdict =~ ^(yes|always|no)$ ]] || die "answer yes, always or no" "crew answer $id yes"
+  [[ -n $n && -f $dir/ask/$n.json ]] || die "$id has no open permission request" "crew asks"
+  [[ -f $dir/ask/$n.answer ]] && die "request $n of $id is already answered" "crew asks"
+  [[ -f $dir/ask/$n.expired ]] && die "request $n of $id expired; it now waits in the pane" "crew peek $id"
+  printf '%s %s\n' "$verdict" "$*" > "$dir/ask/$n.answer"
+  echo "answered $id request $n: $verdict"
+  echo "next: the agent continues within a second"
 }
 
 cmd_journal() {
@@ -332,6 +387,8 @@ main() {
     jobs) cmd_jobs "$@" ;;
     watch) cmd_watch "$@" ;;
     peek) cmd_peek "$@" ;;
+    asks) cmd_asks "$@" ;;
+    answer) cmd_answer "$@" ;;
     journal) cmd_journal "$@" ;;
     stop) cmd_stop "$@" ;;
     log) cmd_log "$@" ;;
