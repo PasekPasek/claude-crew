@@ -23,7 +23,7 @@ Principles, each with its reason:
 
 You are done when every acceptance criterion is met or reported as not met, your work is committed, and your report is written.
 
-Report: write it to the path given in your first message, in exactly this shape.
+Report: write it to the path given in your first message, in exactly this shape. Lead each section with the point, and keep facts, guesses and unknowns apart, because the reviewer and the human decide from it.
 
     DONE <short sha of your last commit>        (or: BLOCKED: <one line why>)
 
@@ -32,6 +32,9 @@ Report: write it to the path given in your first message, in exactly this shape.
 
     ## Checks run
     <each check you ran and what it showed>
+
+    ## Untested and risks
+    <what you did not prove and what could break; "none known" if so>
 
     ## For the reviewer
     <anything the reviewer or the next worker must know>

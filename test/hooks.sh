@@ -236,6 +236,7 @@ for f in "$CREW_HOME"/agents/crew-*.md; do
   check "agent $r: model set" grep -Eqx 'model: (haiku|sonnet|opus)' <<<"$fm"
   check "agent $r: effort set" grep -Eqx 'effort: (low|medium|high)' <<<"$fm"
   check "agent $r: has contract" crew_contract "$r"
+  check "agent $r: at most 40 lines (README promise)" test "$(wc -l < "$f")" -le 40
   first=$(crew_contract "$r" | sed 's/^\^//; s/^(//; s/[^A-Z].*//')
   check "agent $r: report shape names contract" grep -q "^    $first" "$f"
   if crew_writes "$r"; then
