@@ -190,6 +190,8 @@ The coordinator (your session) then:
    A second `FAIL` comes to you with the reviewer's diagnosis (shared cause, simpler fix, or split).
    Before any agent stops it is asked once whether it learned something a future agent should know;
    a `## Proposal` in its report comes to you as a suggested edit to `vision.md`, `styleguide.md` or docs.
+   A worker is told which other tickets run beside it, and a branch that changes `vision.md`,
+   `styleguide.md` or `CODING_STANDARDS.md` is judged by main's version and needs your separate yes.
 4. When an agent needs a permission (`npm install`, `docker compose up`), the coordinator asks you in
    its own chat and passes on your answer; you do not have to find the pane.
 5. To correct a running agent, just tell the coordinator; it runs `crew steer <id> "…"` and the

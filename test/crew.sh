@@ -39,6 +39,8 @@ check "spawn: env role" contains "$log" "--env CREW_ROLE=worker"
 check "spawn: next says Monitor" contains "$out" "with the Monitor tool"
 check "spawn: prompt names ticket" contains "$log" "agent prompt t01-login"
 check "spawn: journaled" grep -q "T01-login spawn role=worker" .agents/journal.log
+check "nearby: none when alone" bash -c '! grep -q "Nearby work" "$1"' _ "$FAKE_HERDR_LOG"
+check "standards: worker not told" bash -c '! grep -q "project standards" "$1"' _ "$FAKE_HERDR_LOG"
 out=$("$crew" spawn T01-login --role worker 2>&1); check "spawn: no double run" contains "$out" "already running"
 ticket T02-review
 out=$("$crew" spawn T02-review --role reviewer --branch crew/T01-login 2>&1); check "spawn: reviewer" contains "$out" "started T02-review (reviewer, opus)"
@@ -118,6 +120,9 @@ echo done > $d/status
 # --- the other five roles ---
 for st in .agents/tasks/*/status; do echo done > "$st"; done
 git -C .agents/worktrees/T01-login -c user.email=t@t -c user.name=t commit -q --allow-empty -m "T01-login work"
+echo "Use tabs." > .agents/worktrees/T01-login/styleguide.md
+git -C .agents/worktrees/T01-login add styleguide.md
+git -C .agents/worktrees/T01-login -c user.email=t@t -c user.name=t commit -q -m "T01-login: change the styleguide"
 work=$(git rev-parse crew/T01-login)
 # re-review: the same review task runs again after a repair, on the branch's new tip.
 echo "FAIL abc1234" > .agents/tasks/T02-review/result.md; echo queued > .agents/tasks/T02-review/status
@@ -126,6 +131,7 @@ out=$("$crew" spawn T02-review --role reviewer --branch crew/T01-login 2>&1); ch
 check "re-review: worktree at new tip" test "$(git -C .agents/worktrees/T02-review rev-parse HEAD)" = "$work"
 check "re-review: first review kept" grep -qx "FAIL abc1234" .agents/tasks/T02-review/result.prev.md
 check "re-review: reviewer told" grep -q "This is a re-review: your previous review is .*result.prev.md" "$FAKE_HERDR_LOG"
+check "standards: reviewer told the branch changes them" grep -q "changes the project standards (styleguide.md)" "$FAKE_HERDR_LOG"
 echo done > .agents/tasks/T02-review/status
 ticket T06-test
 out=$("$crew" spawn T06-test --role tester --branch crew/T01-login 2>&1); check "spawn: tester" contains "$out" "started T06-test (tester, sonnet)"
@@ -136,6 +142,7 @@ check "spawn: tester branch recorded" grep -qx crew/T06-test .agents/tasks/T06-t
 check "spawn: tester told its base" grep -q "starts from crew/T01-login" "$FAKE_HERDR_LOG"
 ticket T07-docs
 out=$("$crew" spawn T07-docs --role docs 2>&1); check "spawn: docs" contains "$out" "started T07-docs (docs, haiku)"
+check "nearby: writer sees the running tester" grep -q "Nearby work now running: T06-test (tester, crew/T06-test: T06-test)" "$FAKE_HERDR_LOG"
 check "spawn: docs own branch" git show-ref --verify --quiet refs/heads/crew/T07-docs
 for st in .agents/tasks/*/status; do echo done > "$st"; done
 ticket T08-research-a; ticket T08-research-b; ticket T08-judge

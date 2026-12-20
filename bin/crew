@@ -208,6 +208,17 @@ cmd_spawn() {
     if [[ $role == reviewer ]]; then first+=" This is a re-review: your previous review is $dir/result.prev.md."
     else first+=" Your previous report on this task: $dir/result.prev.md."; fi
   fi
+  # A change to the standards must not judge itself, and a merge of one needs the human's eye.
+  if [[ $role == reviewer && -n $branch ]]; then
+    local changed
+    changed=$(git -C "$CREW_ROOT" diff --name-only "HEAD...$branch" -- vision.md styleguide.md CODING_STANDARDS.md 2>/dev/null | paste -sd, -)
+    [[ -n $changed ]] && first+=" This branch changes the project standards ($changed): judge it by the main branch's version, and put that change first under 'For the coordinator', because the human approves every change to the standards."
+  fi
+  # Writers see who else works now, so two tickets do not do the same thing (after Limen's nearby work).
+  if crew_writes "$role"; then
+    local near; near=$(nearby_work "$id")
+    [[ -n $near ]] && first+=" Nearby work now running: $near. Stay out of their way; if your ticket overlaps one, say so in your report."
+  fi
   first+=" When you finish, write your report to $dir/result.md."
   # Check that the prompt was submitted: a fresh Claude can drop the Enter and leave the text in its input.
   if ! "$HERDR" agent prompt "$name" "$first" --wait --until working --until blocked --timeout 20000 >/dev/null 2>&1; then
@@ -302,6 +313,20 @@ cmd_peek() {
   paths
   local pane; pane=$(cat "$(task_dir "$id")/pane" 2>/dev/null) || die "$id has no pane" "crew jobs"
   "$HERDR" pane read "$pane" --lines "$lines" 2>/dev/null | grep -v '^[[:space:]]*$' || die "cannot read pane $pane" "crew jobs"
+}
+
+# nearby_work <id> — other running tasks as "T02-x (worker, crew/T02-x: <ticket title>)", up to five.
+nearby_work() {
+  local d t out=() title
+  for d in "$CREW_STATE"/tasks/*/; do
+    t=$(basename "$d"); [[ $t == "$1" ]] && continue
+    [[ $(cat "$d/status" 2>/dev/null) == running ]] || continue
+    title=$(head -n1 "$d/ticket.md" 2>/dev/null | sed 's/^#* *//' | cut -c1-80)
+    out+=("$t ($(cat "$d/role" 2>/dev/null || echo -), $(cat "$d/branch" 2>/dev/null || echo -): $title)")
+    (( ${#out[@]} >= 5 )) && break
+  done
+  (( ${#out[@]} )) || return 0
+  local joined; joined=$(printf '%s; ' "${out[@]}"); echo "${joined%; }"
 }
 
 # A permission request waits while <n>.json has neither an answer nor an expiry (hooks/ask.sh).
